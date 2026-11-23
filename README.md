@@ -844,6 +844,20 @@ fastify.get('/', (_req, reply) => {
 })
 ```
 
+Swig options such as `varControls`, `tagControls`, `autoescape` or `locals` can be passed through `options`, and apply to both file and `raw` templates. Compiled templates, including extended and included ones, are cached only in `production` mode, in the plugin's cache: `maxCache` bounds it and `clearCache()` empties it.
+
+```js
+fastify.register(require('@fastify/view'), {
+    engine: {
+        swig
+    },
+    templates: 'templates',
+    options: {
+        varControls: ['[[', ']]']
+    }
+})
+```
+
 <!---
 // This seems a bit random given that there was no mention of typescript before.
 ### Typing

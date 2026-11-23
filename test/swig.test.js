@@ -596,3 +596,110 @@ test('reply.view with swig engine and custom property name', async t => {
 
   await fastify.close()
 })
+
+test('fastify.view with swig engine applies registered compilation options to files and raw templates', async t => {
+  t.plan(2)
+  const fastify = Fastify()
+  const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'pov-swig-'))
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
+  fs.writeFileSync(path.join(tmp, 'controls.swig'), '<p>[[ text ]]</p>')
+
+  fastify.register(pointOfView, {
+    engine: { swig },
+    templates: tmp,
+    options: { varControls: ['[[', ']]'] }
+  })
+  await fastify.ready()
+
+  t.assert.strictEqual(await fastify.view('controls.swig', { text: 'file' }), '<p>file</p>')
+  t.assert.strictEqual(await fastify.view({ raw: '<p>[[ text ]]</p>' }, { text: 'raw' }), '<p>raw</p>')
+
+  await fastify.close()
+})
+
+test('fastify.view with swig engine re-reads templates when not in production', async t => {
+  t.plan(2)
+  const fastify = Fastify()
+  const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'pov-swig-'))
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
+  const file = path.join(tmp, 'page.swig')
+  fs.writeFileSync(file, 'v1 {{ text }}')
+
+  fastify.register(pointOfView, { engine: { swig }, templates: tmp, production: false })
+  await fastify.ready()
+
+  t.assert.strictEqual(await fastify.view('page.swig', { text: 'a' }), 'v1 a')
+  fs.writeFileSync(file, 'v2 {{ text }}')
+  t.assert.strictEqual(await fastify.view('page.swig', { text: 'a' }), 'v2 a')
+
+  await fastify.close()
+})
+
+test('fastify.view with swig engine caches templates in production, and clearCache() refreshes them, including included templates', async t => {
+  t.plan(3)
+  const fastify = Fastify()
+  const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'pov-swig-'))
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
+  const file = path.join(tmp, 'page.swig')
+  const partial = path.join(tmp, 'partial.swig')
+  fs.writeFileSync(file, 'v1 {% include "./partial.swig" %}')
+  fs.writeFileSync(partial, 'p1')
+
+  fastify.register(pointOfView, { engine: { swig }, templates: tmp, production: true })
+  await fastify.ready()
+
+  t.assert.strictEqual(await fastify.view('page.swig'), 'v1 p1')
+  fs.writeFileSync(file, 'v2 {% include "./partial.swig" %}')
+  fs.writeFileSync(partial, 'p2')
+  t.assert.strictEqual(await fastify.view('page.swig'), 'v1 p1')
+
+  fastify.view.clearCache()
+  t.assert.strictEqual(await fastify.view('page.swig'), 'v2 p2')
+
+  await fastify.close()
+})
+
+test('fastify.view with swig engine reads the template file asynchronously', async t => {
+  t.plan(2)
+  const fastify = Fastify()
+  const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'pov-swig-'))
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
+  const file = path.join(tmp, 'page.swig')
+  fs.writeFileSync(file, 'hello {{ text }}')
+
+  fastify.register(pointOfView, { engine: { swig }, templates: tmp })
+  await fastify.ready()
+
+  const readFileSync = t.mock.method(fs, 'readFileSync')
+  t.assert.strictEqual(await fastify.view('page.swig', { text: 'async' }), 'hello async')
+  t.assert.strictEqual(readFileSync.mock.calls.some((call) => call.arguments[0] === file), false)
+
+  await fastify.close()
+})
+
+test('fastify.view with swig engine rejects when the template file does not exist', async t => {
+  t.plan(1)
+  const fastify = Fastify()
+
+  fastify.register(pointOfView, { engine: { swig }, templates: 'templates' })
+  await fastify.ready()
+
+  await t.assert.rejects(fastify.view('does-not-exist.swig'), { code: 'ENOENT' })
+
+  await fastify.close()
+})
+
+test('fastify.view with swig engine surfaces template syntax errors', async t => {
+  t.plan(1)
+  const fastify = Fastify()
+  const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'pov-swig-'))
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
+  fs.writeFileSync(path.join(tmp, 'broken.swig'), '{% if %}')
+
+  fastify.register(pointOfView, { engine: { swig }, templates: tmp })
+  await fastify.ready()
+
+  await t.assert.rejects(fastify.view('broken.swig'))
+
+  await fastify.close()
+})

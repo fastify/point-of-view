@@ -90,8 +90,27 @@ async function fastifyView (fastify, opts) {
     layoutIsValid(globalLayoutFileName)
   }
 
+  // A Swig instance scoped to this registration, so the registered options
+  // (varControls, tagControls, autoescape, locals...) apply to every render.
+  // Swig's own template cache is routed through the plugin LRU: it is only
+  // used in production, bounded by maxCache and emptied by clearCache(),
+  // including extended and included templates.
+  function setupSwigEnv (_engine) {
+    if (type !== 'swig') {
+      return null
+    }
+    const cache = prod
+      ? {
+          get: (key) => fastify[viewCache].get(getCacheKey(`swig-${key}`)),
+          set: (key, value) => fastify[viewCache].set(getCacheKey(`swig-${key}`), value)
+        }
+      : false
+    return new _engine.Swig(Object.assign({}, globalOptions, { cache }))
+  }
+
   const dotRender = type === 'dot' ? viewDot.call(fastify, preProcessDot.call(fastify, templatesDir, globalOptions)) : null
   const nunjucksEnv = setupNunjucksEnv(engine)
+  const swigEnv = setupSwigEnv(engine)
 
   const renders = {
     ejs: withLayout(viewEjs, globalLayoutFileName),
@@ -638,7 +657,7 @@ async function fastifyView (fastify, opts) {
     return engine.render(file, data, config)
   }
 
-  async function viewSwig (page, data, opts) {
+  async function viewSwig (page, data) {
     data = Object.assign({}, defaultCtx, this.locals, data)
 
     if (typeof page === 'function') {
@@ -646,11 +665,18 @@ async function fastifyView (fastify, opts) {
     }
 
     if (typeof page === 'object' && page.raw) {
-      return engine.render(page.raw.toString(), { locals: data })
+      return swigEnv.compile(page.raw.toString())(data)
     }
 
-    page = getPage(page, 'swig')
-    return engine.renderFile(join(templatesDir, page), data)
+    const template = await new Promise((resolve, reject) => {
+      // The callback form reads the file asynchronously instead of blocking
+      // the event loop with readFileSync on every cache miss.
+      swigEnv.compileFile(join(templatesDir, getPage(page, 'swig')), {}, (err, compiled) => {
+        if (err) reject(err)
+        else resolve(compiled)
+      })
+    })
+    return template(data)
   }
 
   function withLayout (render, layout) {
