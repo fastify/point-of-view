@@ -71,12 +71,12 @@
     }
   ],
   "dependencies": {
-    "fastify-plugin": "^6.0.0",
+    "fastify-plugin": "^7.0.0-rc.0",
     "toad-cache": "^3.7.0"
   },
   "devDependencies": {
     "@types/node": "^26.0.1",
-    "autocannon": "^8.0.0",
+    "autocannon": "^9.0.0",
     "c8": "^12.0.0",
     "cross-env": "^10.0.0",
     "dot": "^1.1.3",
@@ -85,7 +85,7 @@
     "eslint": "^9.17.0",
     "eta": "^4.4.1",
     "express": "^5.1.0",
-    "fastify": "^5.0.0",
+    "fastify": "^6.0.0-alpha.6",
     "free-swig": "^1.5.5",
     "handlebars": "^4.7.8",
     "html-minifier-terser": "^7.2.0",
@@ -96,7 +96,7 @@
     "pino": "^10.1.0",
     "pug": "^3.0.2",
     "split2": "^4.2.0",
-    "squirrelly": "^9.1.0",
+    "squirrelly": "^10.0.0",
     "tstyche": "^7.0.0",
     "twig": "^3.0.0"
   },
